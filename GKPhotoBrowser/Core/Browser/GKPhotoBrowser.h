@@ -93,7 +93,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// 运行时开/关防截：把 contentView 迁入/迁出 secure 宿主（信令动态改盾用）
 - (void)updateScreenShieldEnabled:(BOOL)enabled;
 
-/// 运行时刷新底栏转发/下载禁用态
+/// 运行时刷新底栏转发/下载灰显态（仍可点，Tip/拦截由业务回调处理）
 - (void)updatePrivacyRestrictedActionsDisabled:(BOOL)disabled;
 
 // 浏览器第一次显示

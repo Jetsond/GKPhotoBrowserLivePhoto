@@ -426,10 +426,10 @@ static NSString * const colorStrPrefix2 = @"#";
         translateBtn.frame = CGRectMake((btnSize + spacing) * 3, 0, btnSize, btnSize);
         moreBtn.frame = CGRectMake((btnSize + spacing) * 4, 0, btnSize, btnSize);
     }
-    // 布局后按隐私开关刷新转发/下载禁用态（更多保持可点）
+    // 布局后按隐私开关刷新转发/下载灰显态（更多保持可点）
     [self hy_applyPrivacyRestrictedToToolButtons];
 }
-/// 高级隐私：转发/下载用 *_no + enabled=NO；更多不禁
+/// 高级隐私：转发/下载换 *_no 灰显但仍可点（Tip 由业务 delegate 弹出）；更多不禁
 - (void)hy_applyPrivacyRestrictedToToolButtons {
     if (!self.configure.isShowTool || self.toolview.subviews.count < 6) {
         return;
@@ -449,8 +449,9 @@ static NSString * const colorStrPrefix2 = @"#";
     // 无 *_no 资源时用透明度兜底，有资源则保持 1.0
     shareBtn.alpha = (off && !shareNo) ? 0.4 : 1.0;
     downloadBtn.alpha = (off && !downNo) ? 0.4 : 1.0;
-    shareBtn.enabled = !off;
-    downloadBtn.enabled = !off;
+    // 保持可点：限制与 Tip 放在业务回调里（对齐多选底栏 / 更多弹窗）
+    shareBtn.enabled = YES;
+    downloadBtn.enabled = YES;
     // 更多始终可点，弹窗内再禁转发/保存/收藏
     [moreBtn setImage:GKPhotoBrowserImage(@"gk_photo_more") forState:UIControlStateNormal];
     moreBtn.enabled = YES;
@@ -606,20 +607,14 @@ static NSString * const colorStrPrefix2 = @"#";
 }
 
 - (void)shareAction {
-    // 高级隐私限制下底栏转发不可点
-    if (self.configure.privacyRestrictedActionsDisabled) {
-        return;
-    }
+    // 高级隐私下仍抛事件，由业务侧弹 Tip 并拦截真实转发
     if ([self.delegate respondsToSelector:@selector(photoViewDidTapShare:)]) {
         [self.delegate photoViewDidTapShare:self];
     }
 }
 
 - (void)downloadAction {
-    // 高级隐私限制下底栏下载不可点
-    if (self.configure.privacyRestrictedActionsDisabled) {
-        return;
-    }
+    // 高级隐私下仍抛事件，由业务侧弹 Tip 并拦截真实下载
     if ([self.delegate respondsToSelector:@selector(photoViewDidTapDownload:)]) {
         [self.delegate photoViewDidTapDownload:self];
     }
