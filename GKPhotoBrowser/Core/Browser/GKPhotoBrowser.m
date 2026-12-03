@@ -20,6 +20,10 @@
 
 /// 防截屏宿主：screenShieldEnabled 时作为 contentView 的父视图（secure 层）
 @property (nonatomic, strong) UIView         *screenShieldHostView;
+/// 强持有 UITextField，避免系统回收后 secure 子 view 失效（对齐业务热切盾）
+@property (nonatomic, strong) UITextField    *screenShieldSecureField;
+/// secure 内不透明底：拖动下拉时透出黑底而非下方截屏占位（占位仅截屏可见）
+@property (nonatomic, strong) UIView         *screenShieldOpaqueBgView;
 
 @property (nonatomic, strong) UIScrollView   *photoScrollView;
 
@@ -168,7 +172,7 @@
     self.contentView.center = self.view.center;
     self.contentView.backgroundColor = [UIColor clearColor];
     // 1. 防截/防录：modal 预览不在业务页 shieldView 内，需在浏览器内包 secure 层
-    // 2. 开启时 contentView（含 photoScrollView / cover / 进度）整体进安全容器，截屏录屏发黑
+    // 2. 开启时 contentView（含 photoScrollView / cover / 进度）整体进安全容器；截屏时 secure 发黑，露出下方占位（若有）
     if (self.configure.screenShieldEnabled) {
         UIView *secureHost = [self gk_makeScreenShieldHostView];
         if (secureHost) {
@@ -176,10 +180,16 @@
             secureHost.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
             self.screenShieldHostView = secureHost;
             [self.view addSubview:secureHost];
+            // 占位在 secure 下方（兄弟层）；勿进 secure/contentView，否则截屏一并抹黑
+            [self gk_installScreenShieldPlaceholderBelowSecureHost];
             [secureHost addSubview:self.contentView];
+            // secure 内黑底垫在 contentView 下：下拉拖动空隙透出黑底，不露占位
+            [self gk_installScreenShieldOpaqueBgInsideSecureHost];
+            NSLog(@"[GKPhotoBrowser] initUI 已开防截盾 placeholder=%@ opaqueBg=YES", self.configure.screenShieldPlaceholderView ? @"YES" : @"NO");
         } else {
             // 系统不支持 / 创建失败时降级为普通预览，避免空白
             [self.view addSubview:self.contentView];
+            NSLog(@"[GKPhotoBrowser] initUI secure 创建失败，降级无盾");
         }
     } else {
         [self.view addSubview:self.contentView];
@@ -232,7 +242,73 @@
     secureView.backgroundColor = [UIColor clearColor];
     // 旋转时 contentView 会 transform，宿主不要裁切
     secureView.clipsToBounds = NO;
+    // 必须强持有 field，否则系统可能回收 secure 子层
+    self.screenShieldSecureField = field;
     return secureView;
+}
+
+/// 截屏占位：兄弟层插在 secure 下方；真机看 content，截屏时 secure 发黑露出占位
+- (void)gk_installScreenShieldPlaceholderBelowSecureHost {
+    UIView *placeholder = self.configure.screenShieldPlaceholderView;
+    if (!placeholder || !self.screenShieldHostView) {
+        return;
+    }
+    placeholder.userInteractionEnabled = NO;
+    placeholder.translatesAutoresizingMaskIntoConstraints = YES;
+    placeholder.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    placeholder.frame = self.view.bounds;
+    placeholder.hidden = NO;
+    if (placeholder.superview != self.view) {
+        [placeholder removeFromSuperview];
+        [self.view insertSubview:placeholder belowSubview:self.screenShieldHostView];
+    } else {
+        [self.view insertSubview:placeholder belowSubview:self.screenShieldHostView];
+    }
+    NSLog(@"[GKPhotoBrowser] 已安装截屏占位 below secure bounds=%@", NSStringFromCGRect(placeholder.frame));
+}
+
+/// 关盾时隐藏占位（不销毁，热切复用 configure 上的同一实例）
+- (void)gk_hideScreenShieldPlaceholderIfNeeded {
+    UIView *placeholder = self.configure.screenShieldPlaceholderView;
+    if (!placeholder) {
+        return;
+    }
+    placeholder.hidden = YES;
+    NSLog(@"[GKPhotoBrowser] 已隐藏截屏占位");
+}
+
+/// secure 内不透明底：真机拖动/半透明背景时挡住下方占位；截屏时整块 secure 发黑仍露出兄弟层占位
+- (void)gk_installScreenShieldOpaqueBgInsideSecureHost {
+    if (!self.screenShieldHostView || !self.contentView || self.contentView.superview != self.screenShieldHostView) {
+        NSLog(@"[GKPhotoBrowser]⚠️ opaqueBg 跳过：secure/content 未就绪");
+        return;
+    }
+    if (!self.screenShieldOpaqueBgView) {
+        UIView *bg = [[UIView alloc] initWithFrame:self.screenShieldHostView.bounds];
+        bg.userInteractionEnabled = NO;
+        bg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        self.screenShieldOpaqueBgView = bg;
+    }
+    UIColor *bgColor = self.configure.bgColor ?: [UIColor blackColor];
+    self.screenShieldOpaqueBgView.backgroundColor = bgColor;
+    self.screenShieldOpaqueBgView.frame = self.screenShieldHostView.bounds;
+    self.screenShieldOpaqueBgView.hidden = NO;
+    if (self.screenShieldOpaqueBgView.superview != self.screenShieldHostView) {
+        [self.screenShieldOpaqueBgView removeFromSuperview];
+        [self.screenShieldHostView insertSubview:self.screenShieldOpaqueBgView belowSubview:self.contentView];
+    } else {
+        [self.screenShieldHostView insertSubview:self.screenShieldOpaqueBgView belowSubview:self.contentView];
+    }
+    NSLog(@"[GKPhotoBrowser] 已安装 secure 内不透明底，防拖动透出占位");
+}
+
+- (void)gk_removeScreenShieldOpaqueBgIfNeeded {
+    if (!self.screenShieldOpaqueBgView) {
+        return;
+    }
+    [self.screenShieldOpaqueBgView removeFromSuperview];
+    self.screenShieldOpaqueBgView = nil;
+    NSLog(@"[GKPhotoBrowser] 已移除 secure 内不透明底");
 }
 
 - (void)addGestureAndObserver {
@@ -1014,6 +1090,15 @@
         return;
     }
     self.screenShieldHostView.frame = self.view.bounds;
+    // 占位与 secure 同尺寸铺满
+    UIView *placeholder = self.configure.screenShieldPlaceholderView;
+    if (placeholder && placeholder.superview == self.view && !placeholder.hidden) {
+        placeholder.frame = self.view.bounds;
+    }
+    // secure 内不透明底随宿主同步
+    if (self.screenShieldOpaqueBgView.superview == self.screenShieldHostView) {
+        self.screenShieldOpaqueBgView.frame = self.screenShieldHostView.bounds;
+    }
 }
 
 /// 信令/业务运行时切换防截：整棵 contentView 迁入或迁出 secure 层，不重建 browser
@@ -1021,6 +1106,10 @@
     self.configure.screenShieldEnabled = enabled;
     if (enabled) {
         if (self.screenShieldHostView) {
+            // 已有盾：补装/显示占位与 opaque 底
+            [self gk_installScreenShieldPlaceholderBelowSecureHost];
+            [self gk_installScreenShieldOpaqueBgInsideSecureHost];
+            NSLog(@"[GKPhotoBrowser] 运行时防截盾已存在，仅刷新占位与 opaque 底");
             return;
         }
         UIView *secureHost = [self gk_makeScreenShieldHostView];
@@ -1032,11 +1121,15 @@
         secureHost.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         self.screenShieldHostView = secureHost;
         [self.view insertSubview:secureHost atIndex:0];
+        // 占位在 secure 下方（兄弟层）
+        [self gk_installScreenShieldPlaceholderBelowSecureHost];
         [self.contentView removeFromSuperview];
         [secureHost addSubview:self.contentView];
         self.contentView.frame = secureHost.bounds;
+        // secure 内黑底，避免拖动透出占位
+        [self gk_installScreenShieldOpaqueBgInsideSecureHost];
         [self layoutSubviews];
-        NSLog(@"[GKPhotoBrowser] 运行时开启防截盾");
+        NSLog(@"[GKPhotoBrowser] 运行时开启防截盾 placeholder=%@ opaqueBg=YES", self.configure.screenShieldPlaceholderView ? @"YES" : @"NO");
     } else {
         if (!self.screenShieldHostView) {
             return;
@@ -1045,6 +1138,9 @@
         [self.view insertSubview:self.contentView atIndex:0];
         [self.screenShieldHostView removeFromSuperview];
         self.screenShieldHostView = nil;
+        self.screenShieldSecureField = nil;
+        [self gk_removeScreenShieldOpaqueBgIfNeeded];
+        [self gk_hideScreenShieldPlaceholderIfNeeded];
         self.contentView.frame = self.view.bounds;
         [self layoutSubviews];
         NSLog(@"[GKPhotoBrowser] 运行时关闭防截盾");

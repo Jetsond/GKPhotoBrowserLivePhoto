@@ -208,6 +208,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// 预览防截屏/防录屏：YES 时将 contentView 包进 secureTextEntry 安全层（截屏/录屏该区域发黑）；默认 NO，由业务在打开预览前写入
 @property (nonatomic, assign) BOOL screenShieldEnabled;
 
+/// 开盾时插在 secure 下方的截屏占位（可选）。为 nil 时截屏仍只发黑；业务可注入品牌占位页（勿把 App 品牌 View 写死进库）
+@property (nonatomic, strong, nullable) UIView *screenShieldPlaceholderView;
+
 /// 是否隐藏translateView，默认YES
 @property (nonatomic, assign) BOOL hidesTranslateView;
 
